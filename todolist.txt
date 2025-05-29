@@ -1,0 +1,22 @@
+React Native App next steps
+ - Create sqlite db
+ - Create alarm
+    * Input UI
+    * Add to db
+    * Create alarms from db
+    * Update an alarm
+ - Alarm functionality
+    * Research android alarm
+    * Create functions:
+	- setup alarm
+	- remove alarm
+	- onAlarm
+
+Someday
+- Set alarm sound
+- Set light level/color
+- Manual light
+- Smartwatch sleep tracking
+
+
+✔️

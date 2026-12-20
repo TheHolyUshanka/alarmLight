@@ -1,0 +1,9 @@
+<resources>
+  <string name="app_name">alarmLight</string>
+  <string name="wake_title">Good morning</string>
+  <string name="wake_swipe">Swipe to stop</string>
+  <string name="wake_notification_title">Alarm</string>
+  <string name="wake_notification_text">Swipe to dismiss</string>
+  <string name="expo_splash_screen_resize_mode" translatable="false">contain</string>
+  <string name="expo_splash_screen_status_bar_translucent" translatable="false">false</string>
+</resources>

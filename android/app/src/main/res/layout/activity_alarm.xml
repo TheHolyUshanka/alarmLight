@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/alarm_root"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@color/alarmScreen"
+  android:fitsSystemWindows="true"
+  android:orientation="vertical">
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:paddingStart="32dp"
+    android:paddingEnd="32dp">
+
+    <TextView
+      android:id="@+id/alarm_time"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:fontFeatureSettings="tnum"
+      android:gravity="center"
+      android:textColor="@color/alarmText"
+      android:textSize="72sp"
+      android:textStyle="bold" />
+
+    <TextView
+      android:id="@+id/alarm_date"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="8dp"
+      android:gravity="center"
+      android:textColor="@color/alarmTextMuted"
+      android:textSize="18sp" />
+
+    <TextView
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="28dp"
+      android:gravity="center"
+      android:text="@string/wake_title"
+      android:textColor="@color/alarmSwipe"
+      android:textSize="28sp"
+      android:textStyle="bold" />
+  </LinearLayout>
+
+  <com.anonymous.alarmLight.AlarmSwipeView
+    android:id="@+id/alarm_swipe"
+    android:layout_width="match_parent"
+    android:layout_height="84dp"
+    android:layout_marginStart="12dp"
+    android:layout_marginEnd="12dp"
+    android:layout_marginBottom="28dp" />
+</LinearLayout>

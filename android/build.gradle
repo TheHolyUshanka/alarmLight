@@ -1,0 +1,58 @@
+// Top-level build file where you can add configuration options common to all sub-projects/modules.
+
+buildscript {
+  repositories {
+    google()
+    mavenCentral()
+  }
+  dependencies {
+    classpath('com.android.tools.build:gradle')
+    classpath('com.facebook.react:react-native-gradle-plugin')
+    classpath('org.jetbrains.kotlin:kotlin-gradle-plugin')
+  }
+}
+
+def reactNativeAndroidDir = new File(
+  providers.exec {
+    workingDir(rootDir)
+    commandLine("node", "--print", "require.resolve('react-native/package.json')")
+  }.standardOutput.asText.get().trim(),
+  "../android"
+)
+
+allprojects {
+  repositories {
+    maven {
+      // All of React Native (JS, Obj-C sources, Android binaries) is installed from npm
+      url(reactNativeAndroidDir)
+    }
+
+    google()
+    mavenCentral()
+    maven { url 'https://www.jitpack.io' }
+  }
+}
+
+apply plugin: "expo-root-project"
+apply plugin: "com.facebook.react.rootproject"
+
+// AGP 9's built-in Kotlin removes android.kotlinOptions. Some libraries, including
+// the date picker, still call it during configuration.
+subprojects { subproject ->
+  subproject.pluginManager.withPlugin("com.android.library") {
+    def androidExtension = subproject.extensions.findByName("android")
+    if (androidExtension != null && !androidExtension.metaClass.respondsTo(androidExtension, "kotlinOptions")) {
+      androidExtension.metaClass.kotlinOptions = { Closure ignored -> }
+    }
+
+    // Async Storage ships an optional Room implementation as .kt sources in the main
+    // source set. Those files used to be ignored unless its Kotlin plugin was applied.
+    // AGP 9 compiles them anyway, and Room is not on the classpath in the default mode.
+    if (androidExtension != null && subproject.name.contains("async-storage") && subproject.findProperty("AsyncStorage_useNextStorage") != "true") {
+      androidExtension.sourceSets.main.java.exclude("**/asyncstorage/next/**")
+      if (androidExtension.sourceSets.main.hasProperty("kotlin")) {
+        androidExtension.sourceSets.main.kotlin.exclude("**/asyncstorage/next/**")
+      }
+    }
+  }
+}

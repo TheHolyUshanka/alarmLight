@@ -1,0 +1,14 @@
+<resources>
+  <color name="splashscreen_background">#ffffff</color>
+  <color name="iconBackground">#ffffff</color>
+  <color name="colorPrimary">#023c69</color>
+  <color name="colorPrimaryDark">#ffffff</color>
+  <!-- Matches colors.tabBar in src/theme/colors.ts -->
+  <color name="navigationBar">#171A35</color>
+  <color name="alarmScreen">#10122A</color>
+  <color name="alarmText">#F4F5FB</color>
+  <color name="alarmTextMuted">#A9ADCB</color>
+  <color name="alarmTrack">#22264B</color>
+  <color name="alarmSwipe">#F6B35C</color>
+  <color name="alarmThumb">#FFFFFF</color>
+</resources>

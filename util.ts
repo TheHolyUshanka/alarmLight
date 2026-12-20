@@ -19,11 +19,6 @@ export type alarmData = {
     repeat: boolean
 }
 
-export type Light = {
-    ip: string;
-    name: string;
-};
-
 export async function testKeyLightToggle(ip: string): Promise<void> {
     const url = `http://${ip}:9123/elgato/lights`;
 

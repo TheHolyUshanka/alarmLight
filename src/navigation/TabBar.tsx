@@ -4,8 +4,8 @@ import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { usePressScale } from '../components/usePressScale';
-import { colors, fonts, spacing } from '../theme';
+import { usePressScale } from '@shared/components/usePressScale';
+import { fontSizes, colors, fonts, spacing } from '@theme';
 
 const ICON_SIZE = 26;
 
@@ -82,7 +82,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: fonts.medium,
-    fontSize: 13,
+    fontSize: fontSizes.detail,
   },
   labelFocused: {
     fontFamily: fonts.bold,

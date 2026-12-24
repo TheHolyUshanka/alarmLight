@@ -1,0 +1,12 @@
+[
+  {"bedtime":1380,"wakeUp":420,"dimDuration":180,"brightenDuration":60,"dim":180,"brighten":60},
+  {"bedtime":180,"wakeUp":600,"dimDuration":240,"brightenDuration":240,"dim":240,"brighten":240},
+  {"bedtime":1430,"wakeUp":10,"dimDuration":45,"brightenDuration":120,"dim":45,"brighten":20},
+  {"bedtime":0,"wakeUp":1,"dimDuration":10,"brightenDuration":60,"dim":10,"brighten":1},
+  {"bedtime":1320,"wakeUp":360,"dimDuration":0,"brightenDuration":0,"dim":0,"brighten":0},
+  {"bedtime":0,"wakeUp":600,"dimDuration":1440,"brightenDuration":1440,"dim":840,"brighten":600},
+  {"bedtime":1439,"wakeUp":0,"dimDuration":180,"brightenDuration":60,"dim":180,"brighten":1},
+  {"bedtime":60,"wakeUp":120,"dimDuration":-10,"brightenDuration":-1,"dim":0,"brighten":0},
+  {"bedtime":720,"wakeUp":725,"dimDuration":60,"brightenDuration":60,"dim":60,"brighten":5},
+  {"bedtime":1200,"wakeUp":300,"dimDuration":120,"brightenDuration":600,"dim":120,"brighten":540}
+]

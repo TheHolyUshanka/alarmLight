@@ -9,10 +9,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import java.util.Date
 
-/**
- * Drawn over the lock screen. The clock stays put.
- * The handle has to travel the whole bar before the screen closes.
- */
+/** The swipe screen shown above the keyguard while the alarm service is ringing. */
 class AlarmActivity : AppCompatActivity() {
     private lateinit var timeView: TextView
     private lateinit var dateView: TextView
@@ -38,6 +35,7 @@ class AlarmActivity : AppCompatActivity() {
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(R.layout.activity_alarm)
+        WakeAlarmService.closeWhenStopped(this)
 
         timeView = findViewById(R.id.alarm_time)
         dateView = findViewById(R.id.alarm_date)
@@ -47,7 +45,8 @@ class AlarmActivity : AppCompatActivity() {
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
-                    close()
+                    // A back gesture must not silently dismiss a ringing alarm.
+                    moveTaskToBack(true)
                 }
             },
         )

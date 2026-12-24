@@ -18,10 +18,16 @@ import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 
+/**
+ * Runs one active fade. Hue bridges interpolate to the next checkpoint. Elgato needs periodic
+ * writes. Each tick checks the plan epoch so late work cannot reschedule a superseded fade.
+ */
 class RampService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    @Volatile private var lastLevel: Int? = null
+    @Volatile private var hueScheduled = false
     private var phase: String = RampMath.PHASE_DIM
 
     @Volatile
@@ -51,7 +57,11 @@ class RampService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val stored = RampStore.activePhase(this)
         phase = intent?.getStringExtra(EXTRA_PHASE) ?: stored.ifEmpty { RampMath.PHASE_DIM }
-        val title = if (phase == RampMath.PHASE_BRIGHTEN) "Brightening lights" else "Dimming lights"
+        val title = when (phase) {
+            NapAlarm.PHASE -> "Adjusting nap lights"
+            RampMath.PHASE_BRIGHTEN -> "Brightening lights"
+            else -> "Dimming lights"
+        }
         try {
             val notification = notification(title)
             if (Build.VERSION.SDK_INT >= 34) {
@@ -65,17 +75,15 @@ class RampService : Service() {
             return START_NOT_STICKY
         }
 
-        if (wakeLock?.isHeld != true) wakeLock?.acquire()
-        if (wifiLock?.isHeld != true) {
-            try {
-                wifiLock?.acquire()
-            } catch (error: Exception) {
-                Log.w(TAG, "Could not hold the wifi lock", error)
-            }
-        }
-
+        // Bound every acquisition even if a network operation fails.
+        val remaining = (RampStore.activeEnd(this) - System.currentTimeMillis()).coerceIn(0L, 4 * 3600_000L)
+        if (wakeLock?.isHeld == true) wakeLock?.release()
+        wakeLock?.acquire(remaining + 60_000L)
+        lastLevel = null
+        hueScheduled = false
         alive = true
         handler.removeCallbacksAndMessages(null)
+        handler.postDelayed({ stopSelf(startId) }, remaining + 60_000L)
         runTick(0L)
         return START_STICKY
     }
@@ -96,16 +104,25 @@ class RampService : Service() {
             val phaseNow = phase
             val seen = RampStore.epoch()
             RampLights.enqueue {
-                val outcome = evaluate(phaseNow, seen)
+                val outcome = try {
+                    runCatching { wifiLock?.acquire() }
+                    evaluate(phaseNow, seen)
+                } catch (_: Exception) {
+                    Log.w(TAG, "Fade update failed")
+                    Tick.Stop
+                } finally {
+                    if (wifiLock?.isHeld == true) runCatching { wifiLock?.release() }
+                }
                 handler.post {
                     if (!alive || RampStore.epoch() != seen) return@post
                     when (outcome) {
-                        Tick.Continue -> runTick(RampMath.TICK_MS)
+                        Tick.Continue -> runTick(if (phaseNow == NapAlarm.PHASE) NapAlarm.tickDelay(this@RampService) else RampMath.TICK_MS)
                         Tick.Reschedule -> {
                             alive = false
                             stopSelf()
                             RampScheduler.apply(this@RampService)
                         }
+                        Tick.Stop -> stopSelf()
                         Tick.Ignore -> Unit
                     }
                 }
@@ -115,14 +132,34 @@ class RampService : Service() {
 
     private fun evaluate(phaseNow: String, seen: Int): Tick {
         if (RampStore.epoch() != seen) return Tick.Ignore
+        if (NapAlarm.active(this)) {
+            if (phaseNow != NapAlarm.PHASE) return Tick.Ignore
+            return if (NapAlarm.tick(this)) Tick.Continue else Tick.Reschedule
+        }
+        if (phaseNow == NapAlarm.PHASE) return Tick.Reschedule
         val plan = RampStore.readPlan(this) ?: return Tick.Reschedule
-        if (!plan.enabled || plan.targets.isEmpty()) return Tick.Reschedule
+        if (!plan.enabled || !plan.lightsEnabled || plan.targets.isEmpty()) return Tick.Reschedule
 
         val now = System.currentTimeMillis()
         val window = RampMath.describe(plan, phaseNow, now)
         if (window.inside) {
-            val remainingSeconds = ((window.endMillis - now) / 1000L).toInt().coerceIn(1, 30)
-            RampLights.send(plan, RampMath.blend(plan, phaseNow, window, now), remainingSeconds)
+            val level = RampMath.blend(plan, phaseNow, window, now)
+            val elgato = plan.targets.filter { it.kind == "elgato" }
+            val hue = plan.targets.filter { it.kind != "elgato" }
+            if (!hueScheduled && hue.isNotEmpty()) {
+                // The bridge interpolates autonomously until the next exact checkpoint.
+                val huePlan = plan.copy(targets = hue)
+                val until = minOf(window.endMillis, now + RampMath.CHECKPOINT_MS)
+                RampLights.send(huePlan, level, 0)
+                val seconds = ((until - now) / 1000).toInt().coerceAtLeast(1)
+                RampLights.send(huePlan, RampMath.blend(plan, phaseNow, window, until), seconds)
+                hueScheduled = true
+            }
+            if (elgato.isEmpty()) return Tick.Stop
+            if (lastLevel != level) {
+                RampLights.send(plan.copy(targets = elgato), level, 0)
+                lastLevel = level
+            }
             return Tick.Continue
         }
 
@@ -163,7 +200,7 @@ class RampService : Service() {
             .build()
     }
 
-    private enum class Tick { Continue, Reschedule, Ignore }
+    private enum class Tick { Continue, Reschedule, Ignore, Stop }
 
     companion object {
         private const val TAG = "LightRamp"

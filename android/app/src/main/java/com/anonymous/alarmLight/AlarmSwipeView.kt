@@ -111,8 +111,9 @@ class AlarmSwipeView @JvmOverloads constructor(
             MotionEvent.ACTION_UP -> {
                 if (!dragging) return false
                 dragging = false
-                if (progress >= 1f - END_SLOP) {
-                    settle(1f) { onDismiss?.invoke() }
+                progress = progressForCenter(event.x - grabOffset, widthPx, heightPx)
+                if (progress >= DISMISS_THRESHOLD) {
+                    settle(1f) { performClick() }
                 } else {
                     settle(0f, null)
                 }
@@ -126,6 +127,12 @@ class AlarmSwipeView @JvmOverloads constructor(
             }
         }
         return false
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        onDismiss?.invoke()
+        return true
     }
 
     /** Handle center sits in the end cap at rest, and in the far cap when [progress] is 1. */
@@ -185,6 +192,6 @@ class AlarmSwipeView @JvmOverloads constructor(
     }
 
     companion object {
-        private const val END_SLOP = 0.02f
+        private const val DISMISS_THRESHOLD = 0.85f
     }
 }

@@ -5,9 +5,9 @@ import { NavigationContainer } from '@react-navigation/native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { navigationTheme } from './src/navigation/navigationTheme';
-import { RootTabs } from './src/navigation/RootTabs';
-import { colors, fontAssets } from './src/theme';
+import { navigationTheme } from '@navigation/navigationTheme';
+import { RootTabs } from '@navigation/RootTabs';
+import { colors, fontAssets } from '@theme';
 
 export default function App() {
   const [fontsLoaded] = useFonts(fontAssets);

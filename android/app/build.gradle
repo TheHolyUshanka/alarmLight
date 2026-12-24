@@ -82,14 +82,32 @@ def enableProguardInReleaseBuilds = (findProperty('android.enableProguardInRelea
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+// Distribution builds use a private key supplied outside the repository.
+def signingFile = System.getenv("ALARMLIGHT_KEYSTORE")
+def personalKey = new File(System.getProperty("user.home"), ".android/alarmLight-personal.keystore")
 android {
+    sourceSets.test.resources.srcDir("../../tests/fixtures")
+    testOptions.unitTests.includeAndroidResources = true
+    // The alarm must be playable before React Native starts, including in debug builds.
+    sourceSets.main.assets.srcDir("../../assets/audio")
+    sourceSets.main.assets.srcDir("../../assets/noise")
     ndkVersion rootProject.ext.ndkVersion
 
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
     namespace 'com.anonymous.alarmLight'
+    // Embed the same integer defaults used by the dial. Receivers run without Metro or a JS runtime.
+    buildFeatures { buildConfig = true }
+    def alarmDefaults = new groovy.json.JsonSlurper().parse(file("../../src/shared/alarmConfig.json"))
     defaultConfig {
+        alarmDefaults.each { key, value ->
+            buildConfigField "int", key, value.toString()
+        }
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            // Shorten generated gesture-handler object paths for the SDK's Ninja.
+            externalNativeBuild.cmake.arguments "-DCMAKE_OBJECT_PATH_MAX=259"
+        }
         applicationId 'com.anonymous.alarmLight'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
@@ -97,8 +115,16 @@ android {
         versionName "1.0.0"
     }
     signingConfigs {
+        if (signingFile) {
+            distribution {
+                storeFile file(signingFile)
+                storePassword System.getenv("ALARMLIGHT_STORE_PASSWORD")
+                keyAlias System.getenv("ALARMLIGHT_KEY_ALIAS")
+                keyPassword System.getenv("ALARMLIGHT_KEY_PASSWORD")
+            }
+        }
         debug {
-            storeFile file('debug.keystore')
+            if (personalKey.exists()) storeFile personalKey
             storePassword 'android'
             keyAlias 'androiddebugkey'
             keyPassword 'android'
@@ -109,9 +135,10 @@ android {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            if (project.hasProperty("distribution") && !signingFile) {
+                throw new GradleException("Set ALARMLIGHT_KEYSTORE and the signing environment variables for distribution.")
+            }
+            signingConfig signingFile ? signingConfigs.distribution : signingConfigs.debug
             shrinkResources (findProperty('android.enableShrinkResourcesInReleaseBuilds')?.toBoolean() ?: false)
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
@@ -124,6 +151,7 @@ android {
         }
     }
     androidResources {
+        noCompress += "mp3"
         ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~'
     }
 }
@@ -149,6 +177,9 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.16.1")
+
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
 

@@ -1,9 +1,9 @@
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 
-import { AlarmScreen } from '../screens/alarm/AlarmScreen';
-import { LightsScreen } from '../screens/lights/LightsScreen';
-import { StatsScreen } from '../screens/stats/StatsScreen';
+import { AlarmScreen } from '@features/alarm/AlarmScreen';
+import { LightsScreen } from '@features/lights/LightsScreen';
+import { StatsScreen } from '@features/stats/StatsScreen';
 import { TabBar } from './TabBar';
 import type { RootTabParamList } from './types';
 
@@ -15,13 +15,17 @@ export function RootTabs() {
       <Tab.Screen
         name="Alarm"
         component={AlarmScreen}
-        options={{ tabBarIcon: ({ color, size }) => <MaterialCommunityIcons name="alarm" color={color} size={size} /> }}
+        options={{
+          tabBarIcon: ({ color, size }) => <MaterialCommunityIcons name="alarm" color={color} size={size} />,
+        }}
       />
       <Tab.Screen
         name="Lights"
         component={LightsScreen}
         options={{
-          tabBarIcon: ({ color, size }) => <MaterialCommunityIcons name="lightbulb-outline" color={color} size={size} />,
+          tabBarIcon: ({ color, size }) => (
+            <MaterialCommunityIcons name="lightbulb-outline" color={color} size={size} />
+          ),
         }}
       />
       <Tab.Screen

@@ -1,108 +1,148 @@
 package com.anonymous.alarmLight
 
-import android.app.AlarmManager
-import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 
+/**
+ * React Native entry points for the contract in src/native/types.ts. Keep promise results
+ * compatible with the typed wrappers and marshal player operations to the main thread.
+ */
 class AlarmModule(private val reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext) {
 
     override fun getName(): String = "AlarmModule"
 
     @ReactMethod
+    fun napDeadline(promise: Promise) {
+        if (NapAlarm.deadline(reactContext) > System.currentTimeMillis() + 1000L) {
+            runCatching { NapAlarm.restore(reactContext) }
+        }
+        promise.resolve(NapAlarm.deadline(reactContext).toDouble())
+    }
+
+    @ReactMethod
+    fun setNap(minutes: Double, promise: Promise) {
+        try {
+            if (minutes == 0.0) {
+                NapAlarm.finish(reactContext, false, cancelled = true)
+                promise.resolve(0.0)
+            } else {
+                promise.resolve(NapAlarm.start(reactContext, minutes.toInt()).toDouble())
+            }
+        } catch (error: Exception) {
+            promise.reject("NAP_ERROR", error)
+        }
+    }
+
+    @ReactMethod
+    fun hueCredential(value: String, seal: Boolean, promise: Promise) {
+        try {
+            promise.resolve(if (seal) HueCredentials.seal(value) else HueCredentials.open(value))
+        } catch (_: Exception) {
+            promise.reject("HUE_KEY", "Could not access the Hue pairing. Please pair the bridge again.")
+        }
+    }
+
+    private val noiseListener: (Boolean) -> Unit = { playing ->
+        if (reactContext.hasActiveReactInstance()) reactContext.emitDeviceEvent("alarmLightNoise", playing)
+    }
+
+    @ReactMethod
+    fun noisePlaying(promise: Promise) {
+        NoiseService.onChange = noiseListener
+        promise.resolve(NoiseService.running)
+    }
+
+    @ReactMethod
+    fun setNoise(sound: String, volume: Double, deadline: Double, promise: Promise) {
+        try {
+            NoiseService.onChange = noiseListener
+            if (deadline <= System.currentTimeMillis()) NoiseService.stop(reactContext)
+            else NoiseService.play(reactContext, sound, volume.toInt(), deadline.toLong())
+            promise.resolve(true)
+        } catch (error: Exception) {
+            promise.reject("NOISE_ERROR", error)
+        }
+    }
+
+    private val preview = AlarmSound()
+
+    @ReactMethod
+    fun alarmTones(promise: Promise) {
+        try {
+            promise.resolve(AlarmTones.list(reactContext))
+        } catch (error: Exception) {
+            promise.reject("TONES_ERROR", error)
+        }
+    }
+
+    @ReactMethod
+    fun previewTone(percent: Double, tone: String) {
+        reactContext.runOnUiQueueThread {
+            if (percent < 0) preview.stop() else preview.play(reactContext, percent.toInt(), tone)
+        }
+    }
+
+    override fun invalidate() {
+        reactContext.runOnUiQueueThread { preview.stop() }
+        if (NoiseService.onChange === noiseListener) NoiseService.onChange = null
+        super.invalidate()
+    }
+
+    @ReactMethod
     fun applyPlan(planJson: String, promise: Promise) {
         try {
-            RampScheduler.saveAndApply(reactContext, planJson)
-            promise.resolve(true)
+            promise.resolve(RampScheduler.saveAndApply(reactContext, planJson))
         } catch (error: Exception) {
             promise.reject("ALARM_ERROR", error)
         }
     }
 
+    /** Always recheck at scheduling time, including after a trip to system settings. */
     @ReactMethod
-    fun canScheduleExactAlarms(promise: Promise) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            promise.resolve(true)
-            return
-        }
-        val alarmManager = reactContext.getSystemService(AlarmManager::class.java)
-        promise.resolve(alarmManager?.canScheduleExactAlarms() == true)
-    }
-
-    /** The Light button stopped a fade by hand. Later alarms, including the morning one, stay set. */
-    @ReactMethod
-    fun holdAutomationUntil(untilMillis: Double, promise: Promise) {
+    fun checkWakeAlarm(volume: Double, scheduleTest: Boolean, promise: Promise) {
         try {
-            val until = untilMillis.toLong()
-            if (until > System.currentTimeMillis()) {
-                RampStore.setHandsOffUntil(reactContext, until)
-            }
-            RampScheduler.apply(reactContext) {
-                reactContext.runOnUiQueueThread { promise.resolve(true) }
-            }
-        } catch (error: Exception) {
-            promise.reject("ALARM_ERROR", error)
-        }
-    }
-
-    @ReactMethod
-    fun openExactAlarmSettings() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-            data = Uri.parse("package:${reactContext.packageName}")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        reactContext.startActivity(intent)
-    }
-
-    /**
-     * Temporary. Pass false to only check permission. Pass true to post the wake screen
-     * about 10 seconds later, so the phone can be locked first.
-     * Resolves "ready", "scheduled", "needs_permission", or "needs_exact_alarm".
-     */
-    @ReactMethod
-    fun previewWakeScreen(schedule: Boolean, promise: Promise) {
-        try {
-            if (Build.VERSION.SDK_INT >= 34) {
-                val notifications = reactContext.getSystemService(NotificationManager::class.java)
-                if (notifications?.canUseFullScreenIntent() != true) {
-                    promise.resolve("needs_permission")
-                    return
-                }
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val alarmManager = reactContext.getSystemService(AlarmManager::class.java)
-                if (alarmManager?.canScheduleExactAlarms() != true) {
-                    promise.resolve("needs_exact_alarm")
-                    return
-                }
-            }
-            if (!schedule) {
-                promise.resolve("ready")
+            val percent = volume.toInt().coerceIn(0, 100)
+            val status = WakeScreen.readiness(reactContext, percent)
+            if (!scheduleTest || status != "ready") {
+                promise.resolve(status)
                 return
             }
-            WakeScreen.schedulePreview(reactContext)
-            promise.resolve("scheduled")
-        } catch (error: SecurityException) {
-            promise.resolve("needs_exact_alarm")
+            promise.resolve(if (RampScheduler.scheduleTest(reactContext, percent)) "scheduled" else "exact")
         } catch (error: Exception) {
-            promise.reject("ALARM_ERROR", error)
+            promise.reject("WAKE_ALARM_ERROR", error)
         }
     }
 
     @ReactMethod
-    fun openFullScreenIntentSettings() {
-        if (Build.VERSION.SDK_INT < 34) return
-        val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
-            data = Uri.parse("package:${reactContext.packageName}")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    fun cancelWakeTest() {
+        RampScheduler.cancelTest(reactContext)
+    }
+
+    @ReactMethod
+    fun openWakeSettings(issue: String, promise: Promise) {
+        val pkg = reactContext.packageName
+        val uri = Uri.parse("package:$pkg")
+        val settings = when (issue) {
+            "exact" -> Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, uri)
+            "fullscreen" -> Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, uri)
+            "channel" -> Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, pkg)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, WakeScreen.CHANNEL_ID)
+            "notifications" -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, pkg)
+            "system_muted" -> Intent(Settings.ACTION_SOUND_SETTINGS)
+            else -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)
         }
-        reactContext.startActivity(intent)
+        try {
+            reactContext.startActivity(settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            promise.resolve(true)
+        } catch (error: Exception) {
+            promise.reject("WAKE_SETTINGS_ERROR", error)
+        }
     }
 }

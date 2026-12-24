@@ -19,3 +19,19 @@ export const fonts = {
   bold: 'Manrope_700Bold',
   extraBold: 'Manrope_800ExtraBold',
 } as const;
+
+export const fontSizes = {
+  caption: 12,
+  detail: 13,
+  label: 14,
+  button: 15,
+  body: 16,
+  section: 17,
+  heading: 20,
+  title: 21,
+  sheetTitle: 23,
+  largeTitle: 26,
+  display: 28,
+  clock: 48,
+  clockLarge: 52,
+} as const;
